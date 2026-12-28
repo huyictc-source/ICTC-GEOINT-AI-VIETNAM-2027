@@ -37,15 +37,15 @@ class A05OcrSceneTextAgent(BaseGeointAgent):
     code = "ocr_scene_text"
     name_vi = "Nhận dạng Chữ trên Ảnh (OCR) & Tổng hợp Manh mối Chữ"
     layer = "Tầng 2 — Trích xuất Ngữ nghĩa & Vietnam Geo Brain"
-    capability_mode = "hybrid"
+    capability_mode = "live"
     description_vi = (
-        "Tự động gọi PaddleOCR / Tesseract / EasyOCR cục bộ nếu đã cài đặt, kết hợp manh mối "
-        "chữ do chuyên viên quan sát nhập vào. Tuyệt đối không tạo chữ giả khi thiếu bộ OCR."
+        "Tự động chạy RapidOCR (ONNX Runtime cục bộ) / PaddleOCR / Tesseract để đọc chữ trên ảnh, "
+        "kết hợp manh mối chữ do chuyên viên quan sát nhập vào. Tuyệt đối không tạo chữ giả."
     )
-    open_source_stack = ["PaddleOCR (tùy chọn)", "Tesseract OCR (tùy chọn)", "EasyOCR (tùy chọn)"]
+    open_source_stack = ["RapidOCR (ONNX Runtime cục bộ)", "PaddleOCR (tùy chọn)", "Tesseract OCR (tùy chọn)"]
     limitations_vi = (
-        "Trong môi trường MVP nhẹ không có GPU/Tesseract, OCR tự động sẽ ở trạng thái 'degraded' "
-        "và chờ cài đặt gói tùy chọn hoặc nhận văn bản do người dùng quan sát."
+        "Chữ quá nhỏ, mờ, nghiêng mạnh hoặc phông chữ trang trí phức tạp có thể cần chuyên viên "
+        "bổ sung thêm manh mối chữ nhập tay."
     )
 
     async def run(self, ctx: AgentContext) -> AgentOutput:

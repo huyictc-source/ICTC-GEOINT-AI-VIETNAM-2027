@@ -152,12 +152,18 @@ class A18EvidenceFusionAgent(BaseGeointAgent):
             one_minus = 1.0
             total_weight = 0.0
             exact_lat, exact_lon = prov.lat, prov.lon
+            coord_priority = 0  # 0=province centroid, 1=osm_nominatim_forward, 2=exif_gps
             for item in items:
                 effective_p = min(0.95, item.confidence * min(1.0, item.weight / 3.0 + 0.35))
                 one_minus *= 1.0 - effective_p
                 total_weight += item.weight
-                if item.category == "exif_gps" and item.latitude is not None and item.longitude is not None:
-                    exact_lat, exact_lon = item.latitude, item.longitude
+                if item.latitude is not None and item.longitude is not None:
+                    if item.category == "exif_gps" and coord_priority < 2:
+                        exact_lat, exact_lon = item.latitude, item.longitude
+                        coord_priority = 2
+                    elif item.category == "osm_nominatim_forward" and coord_priority < 1:
+                        exact_lat, exact_lon = item.latitude, item.longitude
+                        coord_priority = 1
 
             fused_score = round(min(0.98, 1.0 - one_minus), 3)
             supporting_agents = sorted({i.agent_id for i in items})

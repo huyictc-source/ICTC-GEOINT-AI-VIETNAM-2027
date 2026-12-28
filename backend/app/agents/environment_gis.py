@@ -14,6 +14,8 @@ from app.agents.base import AgentContext, BaseGeointAgent
 from app.core.config import get_settings
 from app.data.vietnam_geo_brain import (
     VIETNAM_PROVINCES,
+    is_in_vietnam,
+    nearest_province,
     search_provinces_in_text,
     strip_vietnamese_diacritics,
 )
@@ -495,6 +497,8 @@ class A15OsmGisOverpassAgent(BaseGeointAgent):
         overpass_turbo_url = f"https://overpass-turbo.eu/?Q={quote(overpass_ql)}&R"
 
         live_result = None
+        forward_results: list[dict] = []
+        evidences: list[EvidenceItem] = []
         warnings: list[str] = []
         status = "plugin_required"
 
@@ -524,14 +528,91 @@ class A15OsmGisOverpassAgent(BaseGeointAgent):
                     warnings.append(f"Không kết nối được Nominatim trực tuyến: {exc}")
                     status = "degraded"
             else:
-                status = "completed"
-                warnings.append("Chưa có tọa độ GPS để reverse-geocode Nominatim; đã sinh mẫu Overpass QL.")
+                # Forward Geocoding from OCR / manual text clues (street, ward, landmark)
+                raw_segments = [
+                    seg.strip()
+                    for seg in re.split(r"[\n;|]+", ctx.combined_text)
+                    if 4 <= len(seg.strip()) <= 100
+                ]
+                search_query = ", ".join(raw_segments[:3]).strip()
+                if search_query:
+                    try:
+                        async with httpx.AsyncClient(
+                            timeout=8.0,
+                            headers={"User-Agent": settings.nominatim_user_agent},
+                        ) as client:
+                            resp = await client.get(
+                                f"{settings.nominatim_endpoint}/search",
+                                params={
+                                    "q": search_query,
+                                    "countrycodes": "vn",
+                                    "format": "jsonv2",
+                                    "accept-language": "vi",
+                                    "limit": 3,
+                                },
+                            )
+                            if resp.status_code == 200:
+                                hits = resp.json() or []
+                                ctx.live_osint_used = True
+                                for idx, h in enumerate(hits):
+                                    try:
+                                        h_lat = float(h["lat"])
+                                        h_lon = float(h["lon"])
+                                    except (KeyError, TypeError, ValueError):
+                                        continue
+                                    if not is_in_vietnam(h_lat, h_lon):
+                                        continue
+                                    prov, dist_km = nearest_province(h_lat, h_lon)
+                                    disp = h.get("display_name", search_query)
+                                    forward_results.append(
+                                        {
+                                            "display_name": disp,
+                                            "latitude": h_lat,
+                                            "longitude": h_lon,
+                                            "province_name": prov.name,
+                                            "distance_to_center_km": dist_km,
+                                        }
+                                    )
+                                    if idx == 0:
+                                        evidences.append(
+                                            EvidenceItem(
+                                                evidence_id=f"EV-A15-OSM-{prov.code}",
+                                                agent_id=self.agent_id,
+                                                category="osm_nominatim_forward",
+                                                summary_vi=(
+                                                    f"OSM Nominatim định vị chi tiết '{disp}' "
+                                                    f"tại ({h_lat:.5f}, {h_lon:.5f}) thuộc khu vực {prov.name}."
+                                                ),
+                                                province_code=prov.code,
+                                                province_name=prov.name,
+                                                region=prov.region,
+                                                latitude=h_lat,
+                                                longitude=h_lon,
+                                                confidence=0.84,
+                                                weight=2.8,
+                                                raw_value={"query": search_query, "display_name": disp},
+                                            )
+                                        )
+                                status = "completed"
+                            else:
+                                warnings.append(f"Nominatim Forward Search trả mã HTTP {resp.status_code}.")
+                                status = "degraded"
+                    except Exception as exc:
+                        warnings.append(f"Không kết nối được Nominatim Forward Search: {exc}")
+                        status = "degraded"
+                else:
+                    status = "completed"
+                    warnings.append("Chưa có tọa độ GPS hoặc từ khóa địa chỉ để truy vấn Nominatim; đã sinh mẫu Overpass QL.")
 
-        summary = (
-            f"Đã đối chiếu Nominatim trực tuyến: {live_result['display_name']}"
-            if live_result
-            else "Đã sinh câu truy vấn Overpass QL sẵn sàng kiểm chứng (không gửi dữ liệu ra ngoài ở chế độ riêng tư)."
-        )
+        if live_result:
+            summary = f"Đã đối chiếu Nominatim trực tuyến: {live_result['display_name']}"
+        elif forward_results:
+            summary = (
+                f"OSM Nominatim Forward Geocoding tìm thấy {len(forward_results)} vị trí chi tiết: "
+                f"{forward_results[0]['display_name']}"
+            )
+        else:
+            summary = "Đã sinh câu truy vấn Overpass QL sẵn sàng kiểm chứng (không gửi dữ liệu ra ngoài ở chế độ riêng tư)."
 
         return AgentOutput(
             agent_id=self.agent_id,
@@ -546,8 +627,10 @@ class A15OsmGisOverpassAgent(BaseGeointAgent):
                 "overpass_ql": overpass_ql,
                 "overpass_turbo_url": overpass_turbo_url,
                 "nominatim_reverse": live_result,
-                "live_query_executed": bool(live_result),
+                "nominatim_forward": forward_results,
+                "live_query_executed": bool(live_result or forward_results),
             },
+            evidences=evidences,
             warnings=warnings,
             limitations=[self.limitations_vi],
         )

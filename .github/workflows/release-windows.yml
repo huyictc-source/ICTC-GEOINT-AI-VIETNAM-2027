@@ -45,6 +45,8 @@ jobs:
             --hidden-import uvicorn.protocols.http.auto `
             --hidden-import uvicorn.lifespan.on `
             --hidden-import multipart `
+            --collect-all rapidocr_onnxruntime `
+            --collect-all onnxruntime `
             --collect-submodules app `
             desktop_entry.py
 

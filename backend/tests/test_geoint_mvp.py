@@ -203,3 +203,81 @@ def test_v2_ela_heatmap_landmarks_overpass_and_case_reload() -> None:
         assert r_case.status_code == 200
         assert r_case.json()["case_id"] == case_id
 
+
+def test_v11_offline_rapidocr_reads_signboard_without_manual_clues() -> None:
+    """Verify RapidOCR automatically reads rendered text and feeds A06/A08 without manual clues."""
+    from PIL import ImageDraw, ImageFont
+
+    img = Image.new("RGB", (640, 260), color=(250, 250, 250))
+    draw = ImageDraw.Draw(img)
+    try:
+        font = ImageFont.truetype("arial.ttf", 48)
+    except OSError:
+        font = ImageFont.load_default()
+    draw.text((40, 50), "29A-555.88", fill=(10, 10, 10), font=font)
+    draw.text((40, 140), "HOAN KIEM HA NOI", fill=(10, 10, 10), font=font)
+
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=95)
+
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/v1/analyze",
+            files={"file": ("signboard_no_exif.jpg", buf.getvalue(), "image/jpeg")},
+            data={"privacy_mode": "true", "enable_live_osint": "false"},
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        a05 = next(a for a in data["agent_results"] if a["agent_id"] == "A05")
+        assert a05["findings"]["ocr_available"] is True
+        assert a05["findings"]["ocr_engine"] == "rapidocr"
+        assert len(a05["findings"]["auto_ocr_lines"]) >= 1
+        assert data["primary_location"] is not None
+        assert data["primary_location"]["province_name"] == "Hà Nội"
+
+
+def test_v11_fusion_prefers_osm_forward_coordinates() -> None:
+    import asyncio
+    from app.agents.base import AgentContext
+    from app.agents.fusion_verification import A18EvidenceFusionAgent
+    from app.models.schemas import EvidenceItem
+
+    ctx = AgentContext(
+        case_id="TEST-FUSION",
+        filename="test.jpg",
+        raw_bytes=b"",
+        image=Image.new("RGB", (32, 32)),
+    )
+    ctx.all_evidences = [
+        EvidenceItem(
+            evidence_id="EV-A08-HN",
+            agent_id="A08",
+            category="vietnam_toponym",
+            summary_vi="Hà Nội",
+            province_code="VN-HN",
+            province_name="Hà Nội",
+            region="Đồng bằng sông Hồng",
+            latitude=21.0285,
+            longitude=105.8542,
+            confidence=0.80,
+            weight=2.6,
+        ),
+        EvidenceItem(
+            evidence_id="EV-A15-OSM-HN",
+            agent_id="A15",
+            category="osm_nominatim_forward",
+            summary_vi="Phố Tràng Tiền, Hoàn Kiếm",
+            province_code="VN-HN",
+            province_name="Hà Nội",
+            region="Đồng bằng sông Hồng",
+            latitude=21.02471,
+            longitude=105.85612,
+            confidence=0.84,
+            weight=2.8,
+        ),
+    ]
+    asyncio.run(A18EvidenceFusionAgent().run(ctx))
+    assert len(ctx.candidates) == 1
+    assert abs(ctx.candidates[0]["latitude"] - 21.02471) < 1e-4
+    assert abs(ctx.candidates[0]["longitude"] - 105.85612) < 1e-4
+
