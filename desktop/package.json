@@ -1,0 +1,85 @@
+{
+  "name": "ictc-geoint-ai-vietnam-2027-desktop",
+  "version": "1.0.0",
+  "description": "ICTC GEOINT AI VIETNAM PROFESSIONAL 2027 — Ứng dụng Desktop Windows",
+  "author": "ICTC Vietnam",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist:dir": "electron-builder --win dir",
+    "dist:nsis": "electron-builder --win nsis --publish never",
+    "dist:win": "electron-builder --win nsis portable dir --publish never",
+    "release:win": "electron-builder --win nsis portable --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.6.2"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "vn.ictc.geoint.ai2027",
+    "productName": "ICTC GEOINT AI Vietnam 2027",
+    "asar": true,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "huyictc-source",
+        "repo": "ICTC-GEOINT-AI-VIETNAM-2027",
+        "releaseType": "release"
+      }
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "splash.html",
+      "assets/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "../backend/dist/geoint-backend",
+        "to": "backend"
+      },
+      {
+        "from": "../frontend/out",
+        "to": "frontend"
+      }
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        },
+        {
+          "target": "dir",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ICTC GEOINT AI Vietnam 2027",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "artifactName": "ICTC-GEOINT-AI-Vietnam-2027-Setup-${version}.exe"
+    },
+    "portable": {
+      "artifactName": "ICTC-GEOINT-AI-Vietnam-2027-${version}-Portable.exe"
+    }
+  }
+}

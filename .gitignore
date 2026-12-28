@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+backend/.venv/
+backend/.env
+*.db
+backend/build/
+backend/dist/
+backend/*.spec
+.pytest_cache/
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/.env.local
+frontend/out/
+*.tsbuildinfo
+
+# Electron Desktop
+desktop/node_modules/
+desktop/dist/
+
+# Packaging & Misc
+dist/
+*.zip
+*.log

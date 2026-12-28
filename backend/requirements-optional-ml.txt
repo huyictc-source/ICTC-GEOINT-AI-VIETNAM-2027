@@ -1,0 +1,17 @@
+# Optional Open-Source ML / OCR / GIS Plugins (install when GPU/disk permits)
+# OCR engines (install any one; Agent A05 auto-detects installed engines):
+# paddlepaddle>=2.6.0
+# paddleocr>=2.8.0
+# pytesseract>=0.3.13
+# easyocr>=1.7.1
+
+# Visual Geolocation & Vision-Language Models (Agent A16):
+# torch>=2.4.0
+# transformers>=4.45.0
+# geoclip>=1.2.0
+# open-clip-torch>=2.26.0
+
+# Production PostgreSQL + PostGIS + pgvector:
+# asyncpg>=0.29.0
+# psycopg[binary]>=3.2.0
+# pgvector>=0.3.5
