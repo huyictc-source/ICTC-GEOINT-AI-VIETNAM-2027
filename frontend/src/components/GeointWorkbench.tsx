@@ -37,6 +37,7 @@ import type {
 import VietnamMap, { type MapMarkerPoint } from "./VietnamMap";
 import SolarCalculator from "./SolarCalculator";
 import GeoBrainExplorer from "./GeoBrainExplorer";
+import DesktopUpdateBar from "./DesktopUpdateBar";
 
 type ActiveTab = "workbench" | "geobrain" | "solar" | "agents";
 
@@ -215,7 +216,8 @@ export default function GeointWorkbench() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            <DesktopUpdateBar fallbackVersion={health?.version || "1.2.1"} />
             {health ? (
               <div className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-emerald-300">
                 <Activity className="h-3.5 w-3.5" />

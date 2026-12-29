@@ -4,7 +4,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     app_name: str = "ICTC GEOINT AI VIETNAM PROFESSIONAL 2027"
-    app_version: str = "1.2.0"
+    app_version: str = "1.2.1"
     api_prefix: str = "/api/v1"
     cors_origins: list[str] = [
         "http://localhost:3000",

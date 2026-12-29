@@ -146,39 +146,54 @@ function waitForBackendReady(port, timeoutMs = 35000) {
   });
 }
 
+function emitUpdateStatus(payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("geoint:update-status", {
+      currentVersion: app.getVersion(),
+      ...payload,
+    });
+  }
+}
+
 function setupAutoUpdater() {
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
 
+  autoUpdater.on("checking-for-update", () => {
+    emitUpdateStatus({ state: "checking", message: "Đang kiểm tra bản cập nhật trên GitHub..." });
+  });
+
   autoUpdater.on("update-available", async (info) => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    const { response } = await dialog.showMessageBox(mainWindow, {
-      type: "info",
-      buttons: ["Tải về & Cập nhật ngay", "Để sau"],
-      defaultId: 0,
-      cancelId: 1,
-      title: "Có phiên bản mới",
-      message: `Đã có phiên bản mới v${info.version} (hiện tại: v${app.getVersion()})`,
-      detail:
-        "Bạn có muốn tải về bản cập nhật từ GitHub Releases ngay bây giờ không?\n" +
-        "Ứng dụng vẫn hoạt động bình thường trong khi tải nền.",
+    emitUpdateStatus({
+      state: "available",
+      version: info.version,
+      message: `Đã có phiên bản mới v${info.version} (hiện tại v${app.getVersion()}).`,
     });
-    if (response === 0 && !isDownloadingUpdate) {
-      isDownloadingUpdate = true;
-      mainWindow.setTitle(`ICTC GEOINT AI VIETNAM 2027 — Đang tải cập nhật v${info.version}...`);
-      autoUpdater.downloadUpdate().catch((err) => {
-        isDownloadingUpdate = false;
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.setProgressBar(-1);
-          mainWindow.setTitle("ICTC GEOINT AI VIETNAM PROFESSIONAL 2027");
-          dialog.showErrorBox("Lỗi tải bản cập nhật", String(err.message || err));
-        }
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (manualUpdateCheck) {
+      const { response } = await dialog.showMessageBox(mainWindow, {
+        type: "info",
+        buttons: ["Tải về & Cập nhật ngay", "Để sau"],
+        defaultId: 0,
+        cancelId: 1,
+        title: "Có phiên bản mới",
+        message: `Đã có phiên bản mới v${info.version} (hiện tại: v${app.getVersion()})`,
+        detail:
+          "Bạn có muốn tải về bản cập nhật từ GitHub Releases ngay bây giờ không?\n" +
+          "Ứng dụng vẫn hoạt động bình thường trong khi tải nền.",
       });
+      if (response === 0 && !isDownloadingUpdate) {
+        startUpdateDownload(info.version);
+      }
     }
     manualUpdateCheck = false;
   });
 
   autoUpdater.on("update-not-available", () => {
+    emitUpdateStatus({
+      state: "up-to-date",
+      message: `Bạn đang dùng phiên bản mới nhất (v${app.getVersion()}).`,
+    });
     if (manualUpdateCheck && mainWindow && !mainWindow.isDestroyed()) {
       dialog.showMessageBox(mainWindow, {
         type: "info",
@@ -191,14 +206,25 @@ function setupAutoUpdater() {
   });
 
   autoUpdater.on("download-progress", (progress) => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
     const pct = Math.max(0, Math.min(100, Math.round(progress.percent || 0)));
+    emitUpdateStatus({
+      state: "downloading",
+      percent: pct,
+      message: `Đang tải bản cập nhật (${pct}%)...`,
+    });
+    if (!mainWindow || mainWindow.isDestroyed()) return;
     mainWindow.setProgressBar(pct / 100);
     mainWindow.setTitle(`ICTC GEOINT AI VIETNAM 2027 — Đang tải cập nhật (${pct}%)...`);
   });
 
   autoUpdater.on("update-downloaded", async (info) => {
     isDownloadingUpdate = false;
+    emitUpdateStatus({
+      state: "downloaded",
+      version: info.version,
+      percent: 100,
+      message: `Đã tải xong v${info.version}. Sẵn sàng khởi động lại để cài đặt.`,
+    });
     if (!mainWindow || mainWindow.isDestroyed()) return;
     mainWindow.setProgressBar(-1);
     mainWindow.setTitle("ICTC GEOINT AI VIETNAM PROFESSIONAL 2027");
@@ -220,6 +246,10 @@ function setupAutoUpdater() {
 
   autoUpdater.on("error", (err) => {
     isDownloadingUpdate = false;
+    emitUpdateStatus({
+      state: "error",
+      message: `Không kiểm tra được cập nhật: ${err.message || err}`,
+    });
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.setProgressBar(-1);
       mainWindow.setTitle("ICTC GEOINT AI VIETNAM PROFESSIONAL 2027");
@@ -233,6 +263,33 @@ function setupAutoUpdater() {
       }
     }
     manualUpdateCheck = false;
+  });
+}
+
+function startUpdateDownload(versionLabel = "") {
+  if (isDownloadingUpdate) return;
+  isDownloadingUpdate = true;
+  emitUpdateStatus({
+    state: "downloading",
+    percent: 0,
+    version: versionLabel,
+    message: `Đang bắt đầu tải cập nhật${versionLabel ? ` v${versionLabel}` : ""}...`,
+  });
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setTitle(
+      `ICTC GEOINT AI VIETNAM 2027 — Đang tải cập nhật${versionLabel ? ` v${versionLabel}` : ""}...`
+    );
+  }
+  autoUpdater.downloadUpdate().catch((err) => {
+    isDownloadingUpdate = false;
+    emitUpdateStatus({
+      state: "error",
+      message: `Lỗi tải bản cập nhật: ${err.message || err}`,
+    });
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setProgressBar(-1);
+      mainWindow.setTitle("ICTC GEOINT AI VIETNAM PROFESSIONAL 2027");
+    }
   });
 }
 
@@ -402,6 +459,17 @@ function createMainWindow(port) {
 
 ipcMain.handle("geoint:check-updates", () => {
   checkForUpdates(true);
+  return { ok: true };
+});
+
+ipcMain.handle("geoint:download-update", () => {
+  startUpdateDownload();
+  return { ok: true };
+});
+
+ipcMain.handle("geoint:install-update", () => {
+  stopBackend();
+  autoUpdater.quitAndInstall(false, true);
   return { ok: true };
 });
 
