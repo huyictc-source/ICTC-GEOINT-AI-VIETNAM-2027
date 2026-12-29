@@ -217,7 +217,7 @@ export default function GeointWorkbench() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
-            <DesktopUpdateBar fallbackVersion={health?.version || "1.2.1"} />
+            <DesktopUpdateBar fallbackVersion={health?.version || "1.2.2"} />
             {health ? (
               <div className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-emerald-300">
                 <Activity className="h-3.5 w-3.5" />
