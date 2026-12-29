@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from app.agents.base import AgentContext, BaseGeointAgent
-from app.data.vietnam_geo_brain import is_in_vietnam, nearest_province
+from app.data.vietnam_geo_brain import is_in_vietnam, nearest_province_detail
 from app.models.schemas import AgentOutput, EvidenceItem
 from app.services.image_forensics import (
     analyze_visual_metrics,
@@ -105,8 +105,13 @@ class A02ExifMetadataAgent(BaseGeointAgent):
         if gps["has_gps"]:
             lat, lon = gps["latitude"], gps["longitude"]
             in_vn = is_in_vietnam(lat, lon)
-            province, dist_km = nearest_province(lat, lon)
+            province, dist_km, area_label = nearest_province_detail(lat, lon)
             if in_vn:
+                area_note = (
+                    f"khu vực {area_label} — {province.name}"
+                    if area_label != province.name
+                    else province.name
+                )
                 evidences.append(
                     EvidenceItem(
                         evidence_id="EV-A02-GPS",
@@ -114,7 +119,7 @@ class A02ExifMetadataAgent(BaseGeointAgent):
                         category="exif_gps",
                         summary_vi=(
                             f"Tọa độ EXIF GPS ({lat:.5f}, {lon:.5f}) nằm trong lãnh thổ Việt Nam, "
-                            f"gần trung tâm {province.name} (~{dist_km} km)."
+                            f"thuộc {area_note} (~{dist_km} km)."
                         ),
                         province_code=province.code,
                         province_name=province.name,
@@ -123,11 +128,11 @@ class A02ExifMetadataAgent(BaseGeointAgent):
                         longitude=lon,
                         confidence=0.92 if not exif["editing_software_detected"] else 0.72,
                         weight=3.5,
-                        raw_value=gps,
+                        raw_value={**gps, "matched_area": area_label},
                     )
                 )
                 summary = (
-                    f"Tìm thấy GPS hợp lệ tại Việt Nam: ({lat:.5f}, {lon:.5f}) — gần {province.name}."
+                    f"Tìm thấy GPS hợp lệ tại Việt Nam: ({lat:.5f}, {lon:.5f}) — {area_note}."
                 )
             else:
                 warnings.append(

@@ -52,12 +52,16 @@ def _make_jpeg_bytes(
 
 
 def test_vietnam_geo_brain_completeness() -> None:
-    assert len(VIETNAM_PROVINCES) == 63
+    assert len(VIETNAM_PROVINCES) == 34
     assert PLATE_TO_PROVINCE["29"].name == "Hà Nội"
     assert PLATE_TO_PROVINCE["43"].name == "Đà Nẵng"
+    assert PLATE_TO_PROVINCE["92"].name == "Đà Nẵng"
     assert PLATE_TO_PROVINCE["51"].name == "TP. Hồ Chí Minh"
+    assert PLATE_TO_PROVINCE["61"].name == "TP. Hồ Chí Minh"
+    assert PLATE_TO_PROVINCE["72"].name == "TP. Hồ Chí Minh"
     assert PHONE_TO_PROVINCE["024"].name == "Hà Nội"
     assert PHONE_TO_PROVINCE["028"].name == "TP. Hồ Chí Minh"
+    assert PHONE_TO_PROVINCE["0274"].name == "TP. Hồ Chí Minh"
     assert PHONE_TO_PROVINCE["0236"].name == "Đà Nẵng"
 
     prov, dist = nearest_province(16.0544, 108.2022)
@@ -94,7 +98,7 @@ def test_api_health_and_20_agents() -> None:
         body = r_health.json()
         assert body["status"] == "ok"
         assert body["agents_total"] == 20
-        assert body["vietnam_provinces_loaded"] == 63
+        assert body["vietnam_provinces_loaded"] == 34
 
         r_agents = client.get("/api/v1/agents")
         assert r_agents.status_code == 200
@@ -280,4 +284,26 @@ def test_v11_fusion_prefers_osm_forward_coordinates() -> None:
     assert len(ctx.candidates) == 1
     assert abs(ctx.candidates[0]["latitude"] - 21.02471) < 1e-4
     assert abs(ctx.candidates[0]["longitude"] - 105.85612) < 1e-4
+
+
+def test_nearest_province_thu_dau_mot_and_border_cities() -> None:
+    """Regression test: Thủ Dầu Một (10.978935, 106.652813) must map to TP. Hồ Chí Minh (2025), not Đồng Nai."""
+    from app.data.vietnam_geo_brain import nearest_province_detail
+
+    prov_tdm, dist_tdm, area_tdm = nearest_province_detail(10.978935, 106.652813)
+    assert prov_tdm.name == "TP. Hồ Chí Minh"
+    assert "Thủ Dầu Một" in area_tdm
+    assert dist_tdm < 2.0
+
+    prov_dian, _ = nearest_province(10.9069, 106.7695)
+    assert prov_dian.name == "TP. Hồ Chí Minh"
+
+    prov_vungtau, _ = nearest_province(10.3460, 107.0843)
+    assert prov_vungtau.name == "TP. Hồ Chí Minh"
+
+    prov_bienhoa, _ = nearest_province(10.9453, 106.8243)
+    assert prov_bienhoa.name == "Đồng Nai"
+
+    prov_thuduc, _ = nearest_province(10.8494, 106.7537)
+    assert prov_thuduc.name == "TP. Hồ Chí Minh"
 

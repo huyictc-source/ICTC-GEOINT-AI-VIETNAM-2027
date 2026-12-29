@@ -88,7 +88,7 @@ class A05OcrSceneTextAgent(BaseGeointAgent):
 class A06VietnamLicensePlateAgent(BaseGeointAgent):
     agent_id = "A06"
     code = "vietnam_license_plate"
-    name_vi = "Truy vết Biển số Xe Việt Nam (63 Tỉnh/Thành)"
+    name_vi = "Truy vết Biển số Xe Việt Nam (34 Tỉnh/Thành 2025)"
     layer = "Tầng 2 — Trích xuất Ngữ nghĩa & Vietnam Geo Brain"
     capability_mode = "live"
     description_vi = (
@@ -274,9 +274,9 @@ class A08VietnamGeoBrainAgent(BaseGeointAgent):
     capability_mode = "live"
     description_vi = (
         "Đối chiếu địa danh, tỉnh/thành phố, quận/huyện/địa điểm nổi bật trong cơ sở tri thức "
-        "63 tỉnh/thành & 8 vùng địa lý Việt Nam."
+        "34 tỉnh/thành phố Việt Nam (Nghị quyết 202/2025/QH15, tương thích tên tỉnh cũ)."
     )
-    open_source_stack = ["Vietnam Geo Brain (63 tỉnh/thành, 8 vùng địa lý)", "Unicode Normalizer"]
+    open_source_stack = ["Vietnam Geo Brain (34 tỉnh/thành 2025)", "Unicode Normalizer"]
     limitations_vi = (
         "Phiên bản MVP chứa danh mục chuẩn cấp tỉnh/thành và địa danh tiêu biểu; dữ liệu chi tiết "
         "cấp xã/phường/số nhà cần nạp thêm bộ dữ liệu OpenStreetMap Vietnam PBF."

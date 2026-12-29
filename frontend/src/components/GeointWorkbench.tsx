@@ -237,7 +237,7 @@ export default function GeointWorkbench() {
         <div className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 pb-2 sm:px-6">
           {[
             { id: "workbench", label: "Phân tích Ảnh & 20 Agent", icon: Cpu },
-            { id: "geobrain", label: "Vietnam Geo Brain (63 Tỉnh)", icon: MapPin },
+            { id: "geobrain", label: "Vietnam Geo Brain (34 Tỉnh/Thành)", icon: MapPin },
             { id: "solar", label: "Hướng nắng NOAA", icon: Sun },
             { id: "agents", label: "Kiến trúc 20 Agent & Hồ sơ", icon: Layers },
           ].map((item) => {

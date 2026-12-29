@@ -133,6 +133,7 @@ async def search_vietnam_geo_brain(q: str = "", region: str = "") -> dict:
                 "biomes": list(p.biomes),
                 "elevation_m": list(p.elevation_m),
                 "highways": list(p.highways),
+                "merged_from": list(p.merged_from),
             }
         )
     return {"bbox": VIETNAM_BBOX, "count": len(results), "provinces": results}
