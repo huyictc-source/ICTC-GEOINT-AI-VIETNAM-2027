@@ -27,7 +27,7 @@ declare global {
   }
 }
 
-export default function DesktopUpdateBar({ fallbackVersion = "1.3.0" }: { fallbackVersion?: string }) {
+export default function DesktopUpdateBar({ fallbackVersion = "1.4.0" }: { fallbackVersion?: string }) {
   const [isDesktop, setIsDesktop] = useState(false);
   const [version, setVersion] = useState(fallbackVersion);
   const [status, setStatus] = useState<UpdateStatusPayload>({ state: "idle" });

@@ -1,6 +1,6 @@
 {
   "name": "ictc-geoint-ai-vietnam-2027-web",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000",
