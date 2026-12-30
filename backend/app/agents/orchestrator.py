@@ -126,6 +126,7 @@ async def run_geoint_pipeline(
         privacy_mode=ctx.privacy_mode,
         live_osint_used=ctx.live_osint_used,
         ela_heatmap_data_url=ctx.ela.get("ela_heatmap_data_url"),
+        depth_heatmap_data_url=ctx.depth.get("depth_heatmap_data_url"),
         primary_location=candidates[0] if candidates else None,
         candidates=candidates,
         contradictions=contradictions,

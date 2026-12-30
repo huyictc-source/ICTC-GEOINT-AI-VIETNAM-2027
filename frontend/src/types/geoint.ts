@@ -62,6 +62,7 @@ export interface AnalysisSummary {
   privacy_mode: boolean;
   live_osint_used: boolean;
   ela_heatmap_data_url?: string | null;
+  depth_heatmap_data_url?: string | null;
   primary_location?: CandidateLocation | null;
   candidates: CandidateLocation[];
   contradictions: ContradictionItem[];
@@ -133,6 +134,7 @@ export interface HealthResponse {
   agents_total: number;
   vietnam_provinces_loaded: number;
   ocr_engine_detected: string;
+  depth_engine_detected?: string;
   ollama_status?: string;
   ollama_models?: string[];
   privacy_default: boolean;

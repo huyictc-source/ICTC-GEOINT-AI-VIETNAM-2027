@@ -32,6 +32,7 @@ from app.services.database import (
     list_case_records,
     save_case_record,
 )
+from app.services.depth_service import detect_available_depth_engine
 from app.services.image_forensics import strip_image_metadata
 from app.services.ocr_service import detect_available_ocr_engine
 from app.services.solar_math import calculate_solar_position
@@ -88,6 +89,7 @@ async def health_check() -> dict:
         "agents_total": 20,
         "vietnam_provinces_loaded": len(VIETNAM_PROVINCES),
         "ocr_engine_detected": detect_available_ocr_engine() or "unavailable",
+        "depth_engine_detected": detect_available_depth_engine() or "unavailable",
         "ollama_status": ollama_status,
         "ollama_models": ollama_models,
         "privacy_default": settings.default_privacy_mode,

@@ -260,7 +260,11 @@ export default function GeointWorkbench() {
 
   function onDownloadJsonReport() {
     if (!result) return;
-    const cleanReport = { ...result, ela_heatmap_data_url: result.ela_heatmap_data_url ? "[PNG_BASE64_OMITTED]" : null };
+    const cleanReport = {
+      ...result,
+      ela_heatmap_data_url: result.ela_heatmap_data_url ? "[PNG_BASE64_OMITTED]" : null,
+      depth_heatmap_data_url: result.depth_heatmap_data_url ? "[PNG_BASE64_OMITTED]" : null,
+    };
     const blob = new Blob([JSON.stringify(cleanReport, null, 2)], {
       type: "application/json;charset=utf-8",
     });
@@ -400,8 +404,14 @@ export default function GeointWorkbench() {
                 <Activity className="h-3 w-3 shrink-0" />
                 <span>
                   {health.vietnam_provinces_loaded} tỉnh · OCR:{" "}
-                  <strong className="font-semibold">{health.ocr_engine_detected}</strong> · VLM:{" "}
-                  {health.ollama_status || "offline"}
+                  <strong className="font-semibold">{health.ocr_engine_detected}</strong> · 3D:{" "}
+                  <strong className="font-semibold">
+                    {health.depth_engine_detected === "apple_depth_pro_2"
+                      ? "DepthPro2"
+                      : health.depth_engine_detected === "depth_anything_v2_onnx"
+                      ? "DepthV2"
+                      : "off"}
+                  </strong>
                 </span>
               </div>
             ) : (
@@ -410,7 +420,7 @@ export default function GeointWorkbench() {
                 <span>Backend chưa kết nối</span>
               </div>
             )}
-            <DesktopUpdateBar fallbackVersion={health?.version || "1.4.0"} />
+            <DesktopUpdateBar fallbackVersion={health?.version || "1.5.0"} />
           </div>
         </div>
       </header>
@@ -732,7 +742,7 @@ export default function GeointWorkbench() {
                         label: `Bằng chứng & OCR (${derived.allEvidences.length})`,
                         icon: ScanText,
                       },
-                      { id: "forensics", label: "Pháp y Ảnh (EXIF / ELA)", icon: Flame },
+                      { id: "forensics", label: "Pháp y Ảnh (EXIF / ELA / 3D)", icon: Flame },
                       { id: "agents", label: "Ma trận 20 Agent", icon: Layers },
                       { id: "audit", label: "Báo cáo Kiểm toán", icon: Code2 },
                     ].map((st) => {
@@ -952,11 +962,11 @@ export default function GeointWorkbench() {
                     </div>
                   )}
 
-                  {/* SUB-TAB 3: IMAGE FORENSICS (EXIF, ELA, OPTICS) */}
+                  {/* SUB-TAB 3: IMAGE FORENSICS (EXIF, ELA, 3D DEPTH, OPTICS) */}
                   {resultTab === "forensics" && (
                     <div className="space-y-3">
-                      <div className="grid gap-3 md:grid-cols-2">
-                        <div className="rounded-xl border border-slate-800/90 bg-[#0b1222] p-4">
+                      <div className="grid gap-3 md:grid-cols-3">
+                        <div className="rounded-xl border border-slate-800/90 bg-[#0b1222] p-3.5">
                           <div className="mb-2 text-xs font-bold tracking-wider text-slate-300 uppercase">
                             Ảnh gốc đầu vào
                           </div>
@@ -965,21 +975,21 @@ export default function GeointWorkbench() {
                             <img
                               src={previewUrl}
                               alt="Ảnh gốc"
-                              className="h-56 w-full rounded-lg border border-slate-800 bg-slate-950 object-contain"
+                              className="h-52 w-full rounded-lg border border-slate-800 bg-slate-950 object-contain"
                             />
                           ) : (
-                            <div className="flex h-56 items-center justify-center rounded-lg border border-slate-800 bg-slate-950 text-xs text-slate-500">
-                              Không lưu ảnh gốc (Hồ sơ nạp lại từ SQLite)
+                            <div className="flex h-52 items-center justify-center rounded-lg border border-slate-800 bg-slate-950 text-xs text-slate-500">
+                              Không lưu ảnh gốc (SQLite)
                             </div>
                           )}
                         </div>
-                        <div className="rounded-xl border border-slate-800/90 bg-[#0b1222] p-4">
-                          <div className="mb-2 flex items-center justify-between">
+                        <div className="rounded-xl border border-slate-800/90 bg-[#0b1222] p-3.5">
+                          <div className="mb-2 flex items-center justify-between gap-1">
                             <span className="text-xs font-bold tracking-wider text-amber-300 uppercase">
                               Bản đồ nhiệt ELA (A03)
                             </span>
-                            <span className="font-mono text-[11px] text-slate-400">
-                              Nghi ngờ: {String(derived.a03.tampering_suspicion || "unknown")}
+                            <span className="font-mono text-[10px] text-slate-400">
+                              {String(derived.a03.tampering_suspicion || "—")}
                             </span>
                           </div>
                           {result.ela_heatmap_data_url ? (
@@ -987,11 +997,33 @@ export default function GeointWorkbench() {
                             <img
                               src={result.ela_heatmap_data_url}
                               alt="Bản đồ nhiệt ELA"
-                              className="h-56 w-full rounded-lg border border-slate-800 bg-slate-950 object-contain"
+                              className="h-52 w-full rounded-lg border border-slate-800 bg-slate-950 object-contain"
                             />
                           ) : (
-                            <div className="flex h-56 items-center justify-center rounded-lg border border-slate-800 bg-slate-950 text-xs text-slate-500">
-                              Chưa có bản đồ nhiệt ELA
+                            <div className="flex h-52 items-center justify-center rounded-lg border border-slate-800 bg-slate-950 text-xs text-slate-500">
+                              Chưa có bản đồ ELA
+                            </div>
+                          )}
+                        </div>
+                        <div className="rounded-xl border border-slate-800/90 bg-[#0b1222] p-3.5">
+                          <div className="mb-2 flex items-center justify-between gap-1">
+                            <span className="text-xs font-bold tracking-wider text-teal-300 uppercase">
+                              Độ sâu 3D (A10)
+                            </span>
+                            <span className="font-mono text-[10px] text-slate-400">
+                              Vàng=Gần · Tím=Xa
+                            </span>
+                          </div>
+                          {result.depth_heatmap_data_url ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={result.depth_heatmap_data_url}
+                              alt="Bản đồ độ sâu 3D"
+                              className="h-52 w-full rounded-lg border border-slate-800 bg-slate-950 object-contain"
+                            />
+                          ) : (
+                            <div className="flex h-52 items-center justify-center rounded-lg border border-slate-800 bg-slate-950 text-xs text-slate-500">
+                              Chưa có bản đồ độ sâu 3D
                             </div>
                           )}
                         </div>

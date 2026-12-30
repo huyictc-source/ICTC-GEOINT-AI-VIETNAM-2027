@@ -31,6 +31,7 @@ class AgentContext:
     exif: dict[str, Any] = field(default_factory=dict)
     visual: dict[str, Any] = field(default_factory=dict)
     ela: dict[str, Any] = field(default_factory=dict)
+    depth: dict[str, Any] = field(default_factory=dict)
     ocr_lines: list[str] = field(default_factory=list)
     combined_text: str = ""
     all_evidences: list[EvidenceItem] = field(default_factory=list)

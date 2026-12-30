@@ -33,10 +33,12 @@ jobs:
           pip install -r backend/requirements.txt pyinstaller
           pytest backend/tests -v
 
-      - name: Build Backend executable (PyInstaller)
+      - name: Download Depth Anything V2 Small ONNX & Build Backend executable (PyInstaller)
         shell: pwsh
         working-directory: backend
         run: |
+          New-Item -ItemType Directory -Force -Path models | Out-Null
+          Invoke-WebRequest -Uri "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model_quantized.onnx" -OutFile "models/depth_anything_v2_vits_q8.onnx"
           pyinstaller --onedir --noconfirm --clean --name geoint-backend `
             --hidden-import aiosqlite `
             --hidden-import sqlalchemy.dialects.sqlite.aiosqlite `
@@ -47,6 +49,7 @@ jobs:
             --hidden-import multipart `
             --collect-all rapidocr_onnxruntime `
             --collect-all onnxruntime `
+            --add-data "models/depth_anything_v2_vits_q8.onnx;models" `
             --collect-submodules app `
             desktop_entry.py
 

@@ -98,6 +98,7 @@ class AnalysisSummary(BaseModel):
     privacy_mode: bool
     live_osint_used: bool
     ela_heatmap_data_url: str | None = None
+    depth_heatmap_data_url: str | None = None
     primary_location: CandidateLocation | None = None
     candidates: list[CandidateLocation] = Field(default_factory=list)
     contradictions: list[ContradictionItem] = Field(default_factory=list)

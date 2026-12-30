@@ -20,6 +20,7 @@ from app.data.vietnam_geo_brain import (
     strip_vietnamese_diacritics,
 )
 from app.models.schemas import AgentOutput, EvidenceItem
+from app.services.depth_service import run_depth_estimation
 from app.services.solar_math import calculate_solar_position, parse_iso_timestamp
 
 HIGHWAY_REGEX = re.compile(r"\b(?:QL\s?\d{1,3}[A-Z]?|CT\s?\d{2}|DT\s?\d{2,3})\b", re.IGNORECASE)
@@ -128,17 +129,22 @@ class A09SolarGeometryAgent(BaseGeointAgent):
 class A10TerrainTopographyAgent(BaseGeointAgent):
     agent_id = "A10"
     code = "terrain_topography"
-    name_vi = "Phân tích Địa hình & Đường chân trời (Terrain)"
+    name_vi = "Phân tích Địa hình, Đường chân trời & Độ sâu 3D"
     layer = "Tầng 3 — Môi trường, Địa hình, Sinh thái & GIS"
-    capability_mode = "hybrid"
+    capability_mode = "live"
     description_vi = (
-        "Đánh giá độ gồ ghề đường chân trời từ ảnh (đồng bằng phẳng vs đồi núi) và đối chiếu "
-        "với các vùng địa hình Việt Nam."
+        "Ước lượng bản đồ độ sâu 3D (Depth Anything V2 ONNX / Apple Depth Pro 2) kết hợp độ gồ ghề "
+        "đường chân trời để tách bạch công trình đô thị gần với địa hình đồi núi/đồng bằng xa."
     )
-    open_source_stack = ["NumPy Vertical Gradient", "Vietnam Geo Brain Elevation", "SRTM DEM (tùy chọn)"]
+    open_source_stack = [
+        "Depth Anything V2 Small (ONNX CPU)",
+        "Apple Depth Pro 2 (GPU plugin)",
+        "NumPy Vertical Gradient",
+        "Open-Meteo DEM (opt-in)",
+    ]
     limitations_vi = (
-        "Độ gồ ghề đường chân trời chỉ là chỉ báo sơ bộ vì nhà cao tầng cũng tạo biên dọc; "
-        "chưa đối chiếu tự động DEM 30m (SRTM/Copernicus) trực tiếp trên ảnh."
+        "Depth Anything V2 ONNX cho độ sâu tương đối (tách tiền cảnh/hậu cảnh); độ sâu tuyệt đối "
+        "theo mét & tiêu cự không cần EXIF yêu cầu cài thêm Apple Depth Pro 2 trên máy có GPU."
     )
 
     async def run(self, ctx: AgentContext) -> AgentOutput:
@@ -146,10 +152,18 @@ class A10TerrainTopographyAgent(BaseGeointAgent):
         sky = ctx.visual.get("sky_ratio_top40", 0.0)
         edge = ctx.visual.get("structural_edge_density", 0.0)
 
-        if sky < 0.05:
+        depth = run_depth_estimation(ctx.image)
+        ctx.depth = depth
+        upper_far = float(depth.get("upper_half_far_ratio", 0.0)) if depth.get("available") else None
+        fg_ratio = float(depth.get("foreground_ratio", 0.0)) if depth.get("available") else None
+
+        if sky < 0.05 and (upper_far is None or upper_far < 0.25):
             terrain_class = "indoor_or_closed_canopy"
             label_vi = "Không gian kín / tán cây dày / không thấy rõ đường chân trời"
-        elif h_std > 0.24 and edge < 0.22:
+        elif fg_ratio is not None and fg_ratio > 0.42 and edge >= 0.18:
+            terrain_class = "urban_foreground_structures"
+            label_vi = "Công trình đô thị tiền cảnh gần (3D Depth loại trừ nhầm lẫn với đồi núi)"
+        elif h_std > 0.24 and edge < 0.22 and (upper_far is None or upper_far >= 0.20):
             terrain_class = "mountainous_or_hilly"
             label_vi = "Địa hình có biến thiên độ cao mạnh (gợi ý đồi núi / trung du / cao nguyên)"
         elif h_std < 0.14:
@@ -183,6 +197,10 @@ class A10TerrainTopographyAgent(BaseGeointAgent):
             except Exception:
                 pass
 
+        depth_public = {k: v for k, v in depth.items() if k != "depth_heatmap_data_url"}
+        depth_public["heatmap_generated"] = bool(depth.get("depth_heatmap_data_url"))
+
+        depth_suffix = f" {depth['message_vi']}" if depth.get("available") else ""
         summary_suffix = (
             f" Độ cao DEM thực tế (Open-Meteo): {dem_elevation_m} m."
             if dem_elevation_m is not None
@@ -196,13 +214,14 @@ class A10TerrainTopographyAgent(BaseGeointAgent):
             capability_mode=self.capability_mode,
             status="completed",
             execution_ms=0.0,
-            summary_vi=f"{label_vi} (horizon_std={h_std}, sky={sky*100:.1f}%).{summary_suffix}",
+            summary_vi=f"{label_vi} (horizon_std={h_std}, sky={sky*100:.1f}%).{depth_suffix}{summary_suffix}",
             findings={
                 "terrain_class": terrain_class,
                 "label_vi": label_vi,
                 "horizon_roughness_std": h_std,
                 "sky_ratio_top40": sky,
                 "dem_elevation_m": dem_elevation_m,
+                "depth_3d": depth_public,
             },
             limitations=[self.limitations_vi],
         )

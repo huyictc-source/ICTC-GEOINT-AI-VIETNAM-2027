@@ -355,3 +355,17 @@ def test_v13_ecological_bayesian_reweighting() -> None:
     assert ctx.candidates[0]["province_name"] == "Lâm Đồng"
     assert ctx.candidates[0]["score"] > ctx.candidates[1]["score"]
 
+
+def test_v15_depth_3d_estimation_onnx() -> None:
+    """Verify Depth Anything V2 Small ONNX produces a valid 3D depth heatmap and spatial ratios."""
+    from app.services.depth_service import detect_available_depth_engine, run_depth_estimation
+
+    assert detect_available_depth_engine() in ("depth_anything_v2_onnx", "apple_depth_pro_2")
+    img = Image.new("RGB", (320, 240), color=(110, 150, 200))
+    res = run_depth_estimation(img)
+    assert res["available"] is True
+    assert isinstance(res["depth_heatmap_data_url"], str)
+    assert res["depth_heatmap_data_url"].startswith("data:image/png;base64,")
+    assert 0.0 <= res["foreground_ratio"] <= 1.0
+    assert 0.0 <= res["far_background_ratio"] <= 1.0
+
