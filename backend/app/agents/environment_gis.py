@@ -161,12 +161,19 @@ class A10TerrainTopographyAgent(BaseGeointAgent):
 
         dem_elevation_m: float | None = None
         gps = ctx.exif.get("gps", {})
-        if ctx.enable_live_osint and not ctx.privacy_mode and gps.get("has_gps"):
+        target_lat = gps.get("latitude") if gps.get("has_gps") else None
+        target_lon = gps.get("longitude") if gps.get("has_gps") else None
+        if target_lat is None or target_lon is None:
+            for ev in ctx.all_evidences:
+                if ev.latitude is not None and ev.longitude is not None:
+                    target_lat, target_lon = ev.latitude, ev.longitude
+                    break
+        if ctx.enable_live_osint and not ctx.privacy_mode and target_lat is not None and target_lon is not None:
             try:
                 async with httpx.AsyncClient(timeout=6.0) as client:
                     resp = await client.get(
                         "https://api.open-meteo.com/v1/elevation",
-                        params={"latitude": gps["latitude"], "longitude": gps["longitude"]},
+                        params={"latitude": target_lat, "longitude": target_lon},
                     )
                     if resp.status_code == 200:
                         elevs = resp.json().get("elevation") or []
@@ -392,8 +399,15 @@ class A14WeatherAtmosphereAgent(BaseGeointAgent):
 
         historical_weather: dict | None = None
         gps = ctx.exif.get("gps", {})
+        target_lat = gps.get("latitude") if gps.get("has_gps") else None
+        target_lon = gps.get("longitude") if gps.get("has_gps") else None
+        if target_lat is None or target_lon is None:
+            for ev in ctx.all_evidences:
+                if ev.latitude is not None and ev.longitude is not None:
+                    target_lat, target_lon = ev.latitude, ev.longitude
+                    break
         ts = ctx.observed_timestamp_iso or ctx.exif.get("timestamp_iso")
-        if ctx.enable_live_osint and not ctx.privacy_mode and gps.get("has_gps") and ts:
+        if ctx.enable_live_osint and not ctx.privacy_mode and target_lat is not None and target_lon is not None and ts:
             try:
                 dt = parse_iso_timestamp(ts)
                 day_str = dt.strftime("%Y-%m-%d")
@@ -401,8 +415,8 @@ class A14WeatherAtmosphereAgent(BaseGeointAgent):
                     resp = await client.get(
                         "https://archive-api.open-meteo.com/v1/archive",
                         params={
-                            "latitude": gps["latitude"],
-                            "longitude": gps["longitude"],
+                            "latitude": target_lat,
+                            "longitude": target_lon,
                             "start_date": day_str,
                             "end_date": day_str,
                             "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum",
@@ -504,29 +518,53 @@ class A15OsmGisOverpassAgent(BaseGeointAgent):
 
         if ctx.enable_live_osint and not ctx.privacy_mode:
             if lat is not None and lon is not None:
+                # Primary: ArcGIS World Geocoder (free, fast, exact Vietnamese street/ward/city)
                 try:
-                    async with httpx.AsyncClient(
-                        timeout=8.0,
-                        headers={"User-Agent": settings.nominatim_user_agent},
-                    ) as client:
-                        resp = await client.get(
-                            f"{settings.nominatim_endpoint}/reverse",
-                            params={"lat": lat, "lon": lon, "format": "jsonv2", "accept-language": "vi"},
+                    async with httpx.AsyncClient(timeout=7.0) as client:
+                        arc_resp = await client.get(
+                            "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode",
+                            params={"f": "json", "location": f"{lon},{lat}", "langCode": "vi"},
                         )
-                        if resp.status_code == 200:
-                            data = resp.json()
-                            live_result = {
-                                "display_name": data.get("display_name"),
-                                "address": data.get("address", {}),
-                            }
-                            ctx.live_osint_used = True
-                            status = "completed"
-                        else:
-                            warnings.append(f"Nominatim trả mã HTTP {resp.status_code}.")
-                            status = "degraded"
+                        if arc_resp.status_code == 200:
+                            arc_addr = arc_resp.json().get("address") or {}
+                            long_label = arc_addr.get("LongLabel") or arc_addr.get("Match_addr")
+                            if long_label:
+                                live_result = {
+                                    "provider": "arcgis_world_geocoder",
+                                    "display_name": long_label,
+                                    "address": arc_addr,
+                                }
+                                ctx.live_osint_used = True
+                                status = "completed"
                 except Exception as exc:
-                    warnings.append(f"Không kết nối được Nominatim trực tuyến: {exc}")
-                    status = "degraded"
+                    warnings.append(f"ArcGIS Reverse Geocode không phản hồi: {exc}")
+
+                # Fallback: OpenStreetMap Nominatim
+                if not live_result:
+                    try:
+                        async with httpx.AsyncClient(
+                            timeout=8.0,
+                            headers={"User-Agent": settings.nominatim_user_agent},
+                        ) as client:
+                            resp = await client.get(
+                                f"{settings.nominatim_endpoint}/reverse",
+                                params={"lat": lat, "lon": lon, "format": "jsonv2", "accept-language": "vi"},
+                            )
+                            if resp.status_code == 200:
+                                data = resp.json()
+                                live_result = {
+                                    "provider": "osm_nominatim",
+                                    "display_name": data.get("display_name"),
+                                    "address": data.get("address", {}),
+                                }
+                                ctx.live_osint_used = True
+                                status = "completed"
+                            else:
+                                warnings.append(f"Nominatim trả mã HTTP {resp.status_code}.")
+                                status = "degraded"
+                    except Exception as exc:
+                        warnings.append(f"Không kết nối được Nominatim trực tuyến: {exc}")
+                        status = "degraded"
             else:
                 # Forward Geocoding from OCR / manual text clues (street, ward, landmark)
                 raw_segments = [
@@ -536,39 +574,38 @@ class A15OsmGisOverpassAgent(BaseGeointAgent):
                 ]
                 search_query = ", ".join(raw_segments[:3]).strip()
                 if search_query:
+                    # Primary: ArcGIS World Geocoder Forward Search (VNM)
                     try:
-                        async with httpx.AsyncClient(
-                            timeout=8.0,
-                            headers={"User-Agent": settings.nominatim_user_agent},
-                        ) as client:
-                            resp = await client.get(
-                                f"{settings.nominatim_endpoint}/search",
+                        async with httpx.AsyncClient(timeout=7.0) as client:
+                            arc_fwd = await client.get(
+                                "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
                                 params={
-                                    "q": search_query,
-                                    "countrycodes": "vn",
-                                    "format": "jsonv2",
-                                    "accept-language": "vi",
-                                    "limit": 3,
+                                    "f": "json",
+                                    "SingleLine": search_query,
+                                    "sourceCountry": "VNM",
+                                    "maxLocations": 3,
                                 },
                             )
-                            if resp.status_code == 200:
-                                hits = resp.json() or []
+                            if arc_fwd.status_code == 200:
+                                cands = arc_fwd.json().get("candidates") or []
                                 ctx.live_osint_used = True
-                                for idx, h in enumerate(hits):
-                                    try:
-                                        h_lat = float(h["lat"])
-                                        h_lon = float(h["lon"])
-                                    except (KeyError, TypeError, ValueError):
+                                for idx, c in enumerate(cands):
+                                    loc = c.get("location") or {}
+                                    if "y" not in loc or "x" not in loc:
                                         continue
-                                    if not is_in_vietnam(h_lat, h_lon):
+                                    h_lat, h_lon = float(loc["y"]), float(loc["x"])
+                                    score = float(c.get("score", 0.0))
+                                    if score < 70.0 or not is_in_vietnam(h_lat, h_lon):
                                         continue
                                     prov, dist_km = nearest_province(h_lat, h_lon)
-                                    disp = h.get("display_name", search_query)
+                                    disp = c.get("address", search_query)
                                     forward_results.append(
                                         {
+                                            "provider": "arcgis_world_geocoder",
                                             "display_name": disp,
                                             "latitude": h_lat,
                                             "longitude": h_lon,
+                                            "score": score,
                                             "province_name": prov.name,
                                             "distance_to_center_km": dist_km,
                                         }
@@ -576,33 +613,98 @@ class A15OsmGisOverpassAgent(BaseGeointAgent):
                                     if idx == 0:
                                         evidences.append(
                                             EvidenceItem(
-                                                evidence_id=f"EV-A15-OSM-{prov.code}",
+                                                evidence_id=f"EV-A15-GIS-{prov.code}",
                                                 agent_id=self.agent_id,
                                                 category="osm_nominatim_forward",
                                                 summary_vi=(
-                                                    f"OSM Nominatim định vị chi tiết '{disp}' "
-                                                    f"tại ({h_lat:.5f}, {h_lon:.5f}) thuộc khu vực {prov.name}."
+                                                    f"GIS Geocoder định vị chi tiết '{disp}' "
+                                                    f"tại ({h_lat:.5f}, {h_lon:.5f}) thuộc {prov.name}."
                                                 ),
                                                 province_code=prov.code,
                                                 province_name=prov.name,
                                                 region=prov.region,
                                                 latitude=h_lat,
                                                 longitude=h_lon,
-                                                confidence=0.84,
+                                                confidence=min(0.88, round(score / 100.0 * 0.9, 2)),
                                                 weight=2.8,
                                                 raw_value={"query": search_query, "display_name": disp},
                                             )
                                         )
-                                status = "completed"
-                            else:
-                                warnings.append(f"Nominatim Forward Search trả mã HTTP {resp.status_code}.")
-                                status = "degraded"
+                                if forward_results:
+                                    status = "completed"
                     except Exception as exc:
-                        warnings.append(f"Không kết nối được Nominatim Forward Search: {exc}")
-                        status = "degraded"
+                        warnings.append(f"ArcGIS Forward Search không phản hồi: {exc}")
+
+                    # Fallback: OSM Nominatim Forward Search
+                    if not forward_results:
+                        try:
+                            async with httpx.AsyncClient(
+                                timeout=8.0,
+                                headers={"User-Agent": settings.nominatim_user_agent},
+                            ) as client:
+                                resp = await client.get(
+                                    f"{settings.nominatim_endpoint}/search",
+                                    params={
+                                        "q": search_query,
+                                        "countrycodes": "vn",
+                                        "format": "jsonv2",
+                                        "accept-language": "vi",
+                                        "limit": 3,
+                                    },
+                                )
+                                if resp.status_code == 200:
+                                    hits = resp.json() or []
+                                    ctx.live_osint_used = True
+                                    for idx, h in enumerate(hits):
+                                        try:
+                                            h_lat = float(h["lat"])
+                                            h_lon = float(h["lon"])
+                                        except (KeyError, TypeError, ValueError):
+                                            continue
+                                        if not is_in_vietnam(h_lat, h_lon):
+                                            continue
+                                        prov, dist_km = nearest_province(h_lat, h_lon)
+                                        disp = h.get("display_name", search_query)
+                                        forward_results.append(
+                                            {
+                                                "provider": "osm_nominatim",
+                                                "display_name": disp,
+                                                "latitude": h_lat,
+                                                "longitude": h_lon,
+                                                "province_name": prov.name,
+                                                "distance_to_center_km": dist_km,
+                                            }
+                                        )
+                                        if idx == 0:
+                                            evidences.append(
+                                                EvidenceItem(
+                                                    evidence_id=f"EV-A15-OSM-{prov.code}",
+                                                    agent_id=self.agent_id,
+                                                    category="osm_nominatim_forward",
+                                                    summary_vi=(
+                                                        f"OSM Nominatim định vị chi tiết '{disp}' "
+                                                        f"tại ({h_lat:.5f}, {h_lon:.5f}) thuộc {prov.name}."
+                                                    ),
+                                                    province_code=prov.code,
+                                                    province_name=prov.name,
+                                                    region=prov.region,
+                                                    latitude=h_lat,
+                                                    longitude=h_lon,
+                                                    confidence=0.84,
+                                                    weight=2.8,
+                                                    raw_value={"query": search_query, "display_name": disp},
+                                                )
+                                            )
+                                    status = "completed"
+                                else:
+                                    warnings.append(f"Nominatim Forward Search trả mã HTTP {resp.status_code}.")
+                                    status = "degraded"
+                        except Exception as exc:
+                            warnings.append(f"Không kết nối được Nominatim Forward Search: {exc}")
+                            status = "degraded"
                 else:
                     status = "completed"
-                    warnings.append("Chưa có tọa độ GPS hoặc từ khóa địa chỉ để truy vấn Nominatim; đã sinh mẫu Overpass QL.")
+                    warnings.append("Chưa có tọa độ GPS hoặc từ khóa địa chỉ để truy vấn GIS; đã sinh mẫu Overpass QL.")
 
         if live_result:
             summary = f"Đã đối chiếu Nominatim trực tuyến: {live_result['display_name']}"
@@ -659,7 +761,89 @@ class A16VisualGeolocationModelAgent(BaseGeointAgent):
         evidences: list[EvidenceItem] = []
         warnings: list[str] = []
 
-        # Attempt real local Ollama VLM inference ONLY when user explicitly opted in
+        # 1. Optional Gemini 2.5 Flash Vision API (BYOK, opt-in only, key never persisted)
+        if ctx.gemini_api_key and not ctx.privacy_mode:
+            try:
+                thumb = ctx.image.convert("RGB").copy()
+                thumb.thumbnail((768, 768))
+                buf = io.BytesIO()
+                thumb.save(buf, format="JPEG", quality=85)
+                b64_img = base64.b64encode(buf.getvalue()).decode("ascii")
+
+                prompt = (
+                    "Bạn là chuyên gia phân tích ảnh địa không gian (GEOINT) tại Việt Nam (34 tỉnh/thành 2025). "
+                    "Hãy phân tích ảnh và trả lời ngắn gọn bằng tiếng Việt theo các mục: "
+                    "1) Chữ/biển hiệu/biển số nhìn thấy rõ; "
+                    "2) Kiến trúc, thực vật, địa hình đặc trưng; "
+                    "3) Dự đoán tỉnh/thành phố & khu vực/địa danh Việt Nam (nếu đủ căn cứ; nếu không chắc chắn hãy nói rõ 'không đủ căn cứ', tuyệt đối không bịa đặt)."
+                )
+                async with httpx.AsyncClient(timeout=30.0) as client:
+                    gem_resp = await client.post(
+                        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+                        params={"key": ctx.gemini_api_key},
+                        json={
+                            "contents": [
+                                {
+                                    "parts": [
+                                        {"text": prompt},
+                                        {"inline_data": {"mime_type": "image/jpeg", "data": b64_img}},
+                                    ]
+                                }
+                            ]
+                        },
+                    )
+                    gem_resp.raise_for_status()
+                    candidates_json = gem_resp.json().get("candidates") or []
+                    parts = (
+                        candidates_json[0].get("content", {}).get("parts", [])
+                        if candidates_json
+                        else []
+                    )
+                    vlm_text = "\n".join(p.get("text", "") for p in parts if p.get("text")).strip()
+
+                ctx.live_osint_used = True
+                vlm_provinces = search_provinces_in_text(vlm_text)
+                for prov, term in vlm_provinces[:2]:
+                    evidences.append(
+                        EvidenceItem(
+                            evidence_id=f"EV-A16-GEMINI-{prov.code}",
+                            agent_id=self.agent_id,
+                            category="vlm_visual_geoint",
+                            summary_vi=f"Gemini 2.5 Flash Vision nhận diện manh mối '{term}' liên quan {prov.name}.",
+                            province_code=prov.code,
+                            province_name=prov.name,
+                            region=prov.region,
+                            latitude=prov.lat,
+                            longitude=prov.lon,
+                            confidence=0.72,
+                            weight=2.2,
+                            raw_value={"model": "gemini-2.5-flash", "matched_term": term},
+                        )
+                    )
+                return AgentOutput(
+                    agent_id=self.agent_id,
+                    code=self.code,
+                    name_vi=self.name_vi,
+                    layer=self.layer,
+                    capability_mode=self.capability_mode,
+                    status="completed",
+                    execution_ms=0.0,
+                    summary_vi=(
+                        f"Gemini 2.5 Flash Vision (BYOK) đã phân tích ảnh và nhận diện {len(vlm_provinces)} manh mối địa danh."
+                    ),
+                    findings={
+                        "provider": "gemini_vision_byok",
+                        "model": "gemini-2.5-flash",
+                        "vlm_analysis_vi": vlm_text,
+                        "matched_provinces": [p.name for p, _ in vlm_provinces],
+                    },
+                    evidences=evidences,
+                    limitations=[self.limitations_vi],
+                )
+            except Exception as exc:
+                warnings.append(f"Gemini Vision API không phản hồi hoặc key không hợp lệ: {exc}")
+
+        # 2. Attempt real local Ollama VLM inference ONLY when user explicitly opted in
         if ctx.enable_local_vlm:
             try:
                 async with httpx.AsyncClient(timeout=2.0) as client:

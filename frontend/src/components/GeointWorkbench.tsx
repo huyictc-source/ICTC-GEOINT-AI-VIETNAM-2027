@@ -79,6 +79,7 @@ export default function GeointWorkbench() {
   const [privacyMode, setPrivacyMode] = useState(true);
   const [enableLiveOsint, setEnableLiveOsint] = useState(false);
   const [enableLocalVlm, setEnableLocalVlm] = useState(false);
+  const [geminiApiKey, setGeminiApiKey] = useState("");
 
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
@@ -138,6 +139,7 @@ export default function GeointWorkbench() {
         privacyMode,
         enableLiveOsint: !privacyMode && enableLiveOsint,
         enableLocalVlm,
+        geminiApiKey: !privacyMode ? geminiApiKey : "",
       });
       setResult(summary);
       fetchCases(12).then(setCases).catch(() => {});
@@ -217,7 +219,7 @@ export default function GeointWorkbench() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
-            <DesktopUpdateBar fallbackVersion={health?.version || "1.2.2"} />
+            <DesktopUpdateBar fallbackVersion={health?.version || "1.3.0"} />
             {health ? (
               <div className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-emerald-300">
                 <Activity className="h-3.5 w-3.5" />
@@ -385,7 +387,7 @@ export default function GeointWorkbench() {
                 </label>
                 <label className="flex cursor-pointer items-center justify-between gap-2">
                   <span className={privacyMode ? "text-slate-500" : "text-slate-300"}>
-                    Cho phép truy vấn OSM/Open-Meteo trực tuyến (opt-in)
+                    Truy vấn GIS trực tuyến (ArcGIS / OSM / Open-Meteo — opt-in)
                   </span>
                   <input
                     type="checkbox"
@@ -406,6 +408,20 @@ export default function GeointWorkbench() {
                     className="h-4 w-4 accent-emerald-500"
                   />
                 </label>
+                {!privacyMode && (
+                  <div className="pt-1.5 border-t border-slate-800">
+                    <label className="mb-1 block text-[11px] font-medium text-cyan-300">
+                      Gemini 2.5 Flash Vision API Key (tùy chọn BYOK — không lưu xuống đĩa)
+                    </label>
+                    <input
+                      type="password"
+                      placeholder="AIza... (để trống nếu không dùng)"
+                      value={geminiApiKey}
+                      onChange={(e) => setGeminiApiKey(e.target.value)}
+                      className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                    />
+                  </div>
+                )}
               </div>
 
               {analysisError && (

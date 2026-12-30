@@ -307,3 +307,51 @@ def test_nearest_province_thu_dau_mot_and_border_cities() -> None:
     prov_thuduc, _ = nearest_province(10.8494, 106.7537)
     assert prov_thuduc.name == "TP. Hồ Chí Minh"
 
+
+def test_v13_ecological_bayesian_reweighting() -> None:
+    """Verify A18 boosts highland/basalt-soil provinces over Mekong Delta when red_soil + mountainous horizon are observed."""
+    import asyncio
+    from app.agents.base import AgentContext
+    from app.agents.fusion_verification import A18EvidenceFusionAgent
+    from app.models.schemas import EvidenceItem
+
+    ctx = AgentContext(
+        case_id="TEST-ECO",
+        filename="highland.jpg",
+        raw_bytes=b"",
+        image=Image.new("RGB", (32, 32)),
+        visual={"red_soil_ratio": 0.22, "horizon_roughness_std": 0.30, "sky_ratio_top40": 0.25},
+    )
+    ctx.all_evidences = [
+        EvidenceItem(
+            evidence_id="EV-1",
+            agent_id="A06",
+            category="vietnam_license_plate",
+            summary_vi="Lâm Đồng",
+            province_code="VN-LD",
+            province_name="Lâm Đồng",
+            region="Tây Nguyên - Nam Trung Bộ",
+            latitude=11.9404,
+            longitude=108.4583,
+            confidence=0.58,
+            weight=1.4,
+        ),
+        EvidenceItem(
+            evidence_id="EV-2",
+            agent_id="A06",
+            category="vietnam_license_plate",
+            summary_vi="Cần Thơ",
+            province_code="VN-CT",
+            province_name="Cần Thơ",
+            region="Đồng bằng sông Cửu Long",
+            latitude=10.0452,
+            longitude=105.7469,
+            confidence=0.58,
+            weight=1.4,
+        ),
+    ]
+    asyncio.run(A18EvidenceFusionAgent().run(ctx))
+    assert len(ctx.candidates) == 2
+    assert ctx.candidates[0]["province_name"] == "Lâm Đồng"
+    assert ctx.candidates[0]["score"] > ctx.candidates[1]["score"]
+

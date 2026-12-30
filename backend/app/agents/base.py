@@ -24,6 +24,7 @@ class AgentContext:
     privacy_mode: bool = True
     enable_live_osint: bool = False
     enable_local_vlm: bool = False
+    gemini_api_key: str | None = None
     # Shared blackboard written by upstream agents for downstream fusion/verification
     sha256: str = ""
     dhash: str = ""

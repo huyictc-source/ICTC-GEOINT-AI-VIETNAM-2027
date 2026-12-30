@@ -179,6 +179,7 @@ async def analyze_image(
     privacy_mode: bool = Form(default=True),
     enable_live_osint: bool = Form(default=False),
     enable_local_vlm: bool = Form(default=False),
+    gemini_api_key: str | None = Form(default=None),
 ) -> AnalysisSummary:
     raw = await file.read()
     if not raw:
@@ -199,6 +200,7 @@ async def analyze_image(
             privacy_mode=privacy_mode,
             enable_live_osint=enable_live_osint,
             enable_local_vlm=enable_local_vlm,
+            gemini_api_key=gemini_api_key,
         )
     except UnidentifiedImageError as exc:
         raise HTTPException(status_code=400, detail="Không thể giải mã tệp ảnh tải lên.") from exc

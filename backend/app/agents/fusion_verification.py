@@ -166,6 +166,24 @@ class A18EvidenceFusionAgent(BaseGeointAgent):
                         coord_priority = 1
 
             fused_score = round(min(0.98, 1.0 - one_minus), 3)
+
+            # Ecological Bayesian re-weighting (±0.05 bounded) using A10/A11 real image signals
+            eco_delta = 0.0
+            red_soil = ctx.visual.get("red_soil_ratio", 0.0)
+            h_std = ctx.visual.get("horizon_roughness_std", 0.0)
+            sky = ctx.visual.get("sky_ratio_top40", 0.0)
+            if red_soil >= 0.14:
+                if "đất đỏ bazan" in prov.biomes:
+                    eco_delta += 0.03
+                elif prov.region == "Đồng bằng sông Cửu Long":
+                    eco_delta -= 0.03
+            if sky >= 0.08 and h_std > 0.24:
+                if any(t in prov.terrain for t in ("núi cao", "cao nguyên", "đồi núi")):
+                    eco_delta += 0.02
+                elif prov.elevation_m[1] <= 20:
+                    eco_delta -= 0.02
+            fused_score = round(max(0.05, min(0.98, fused_score + eco_delta)), 3)
+
             supporting_agents = sorted({i.agent_id for i in items})
             candidates.append(
                 {

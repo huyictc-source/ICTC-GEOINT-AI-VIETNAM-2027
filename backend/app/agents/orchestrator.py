@@ -82,6 +82,7 @@ async def run_geoint_pipeline(
     privacy_mode: bool = True,
     enable_live_osint: bool = False,
     enable_local_vlm: bool = False,
+    gemini_api_key: str | None = None,
 ) -> AnalysisSummary:
     t0 = time.perf_counter()
     image = Image.open(io.BytesIO(raw_bytes))
@@ -99,6 +100,7 @@ async def run_geoint_pipeline(
         privacy_mode=privacy_mode,
         enable_live_osint=enable_live_osint and not privacy_mode,
         enable_local_vlm=enable_local_vlm,
+        gemini_api_key=(gemini_api_key.strip() if gemini_api_key and not privacy_mode else None),
     )
 
     for agent in TWENTY_AGENTS:

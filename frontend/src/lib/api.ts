@@ -95,6 +95,7 @@ export async function analyzeImage(params: {
   privacyMode: boolean;
   enableLiveOsint: boolean;
   enableLocalVlm: boolean;
+  geminiApiKey?: string;
 }): Promise<AnalysisSummary> {
   const form = new FormData();
   form.append("file", params.file);
@@ -108,6 +109,9 @@ export async function analyzeImage(params: {
   form.append("privacy_mode", String(params.privacyMode));
   form.append("enable_live_osint", String(params.enableLiveOsint));
   form.append("enable_local_vlm", String(params.enableLocalVlm));
+  if (!params.privacyMode && params.geminiApiKey?.trim()) {
+    form.append("gemini_api_key", params.geminiApiKey.trim());
+  }
 
   const res = await fetch(`${getApiBase()}/analyze`, {
     method: "POST",
