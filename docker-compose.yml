@@ -1,0 +1,54 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: geoint_postgres_postgis
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: geoint
+      POSTGRES_PASSWORD: ${GEOINT_DB_PASSWORD:-geoint_dev_change_me}
+      POSTGRES_DB: geoint_vietnam
+    ports:
+      - "5432:5432"
+    volumes:
+      - geoint_pgdata:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U geoint -d geoint_vietnam"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: geoint_backend_api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      GEOINT_DATABASE_URL: sqlite+aiosqlite:////data/geoint_vietnam.db
+      GEOINT_DEFAULT_PRIVACY_MODE: "true"
+      GEOINT_CORS_ORIGINS: '["http://localhost:3000","http://127.0.0.1:3000"]'
+    ports:
+      - "8000:8000"
+    volumes:
+      - geoint_backend_data:/data
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: geoint_frontend_web
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000/api/v1
+    ports:
+      - "3000:3000"
+
+volumes:
+  geoint_pgdata:
+  geoint_backend_data:

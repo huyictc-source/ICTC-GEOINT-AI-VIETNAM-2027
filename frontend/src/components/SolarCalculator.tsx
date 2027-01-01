@@ -116,7 +116,7 @@ export default function SolarCalculator() {
 
         <div>
           <label className="mb-1 block text-xs font-medium text-slate-300">
-            Phương vị bóng đổ quan sát trên ảnh (0–360°, tùy chọn)
+            Phương vị bóng đổ quan sát trên ảnh (0–360°, bấm lên la bàn bên cạnh để đo nhanh)
           </label>
           <input
             type="number"
@@ -128,6 +128,72 @@ export default function SolarCalculator() {
             onChange={(e) => setObservedShadow(e.target.value)}
             className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-cyan-500 focus:outline-none"
           />
+        </div>
+
+        {/* Interactive SVG Shadow Direction Compass */}
+        <div className="flex items-center gap-4 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+          <svg
+            viewBox="0 0 140 140"
+            className="h-28 w-28 shrink-0 cursor-crosshair select-none"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const dx = e.clientX - (rect.left + rect.width / 2);
+              const dy = e.clientY - (rect.top + rect.height / 2);
+              const deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
+              const norm = ((deg % 360) + 360) % 360;
+              setObservedShadow(norm.toFixed(1));
+            }}
+          >
+            <circle cx="70" cy="70" r="56" fill="#060b16" stroke="#334155" strokeWidth="1.5" />
+            <circle cx="70" cy="70" r="34" fill="none" stroke="#1e293b" strokeDasharray="3 3" />
+            <text x="70" y="23" textAnchor="middle" fill="#94a3b8" fontSize="9" fontWeight="bold">B (0°)</text>
+            <text x="118" y="73" textAnchor="middle" fill="#94a3b8" fontSize="9">Đ (90°)</text>
+            <text x="70" y="124" textAnchor="middle" fill="#94a3b8" fontSize="9">N (180°)</text>
+            <text x="22" y="73" textAnchor="middle" fill="#94a3b8" fontSize="9">T (270°)</text>
+            {result && (
+              <>
+                <line
+                  x1="70"
+                  y1="70"
+                  x2={70 + 44 * Math.sin((result.solar_azimuth_deg * Math.PI) / 180)}
+                  y2={70 - 44 * Math.cos((result.solar_azimuth_deg * Math.PI) / 180)}
+                  stroke="#fbbf24"
+                  strokeWidth="2.5"
+                />
+                <line
+                  x1="70"
+                  y1="70"
+                  x2={70 + 44 * Math.sin((result.expected_shadow_azimuth_deg * Math.PI) / 180)}
+                  y2={70 - 44 * Math.cos((result.expected_shadow_azimuth_deg * Math.PI) / 180)}
+                  stroke="#34d399"
+                  strokeWidth="2.5"
+                />
+              </>
+            )}
+            {observedShadow.trim() !== "" && !Number.isNaN(Number(observedShadow)) && (
+              <line
+                x1="70"
+                y1="70"
+                x2={70 + 48 * Math.sin((Number(observedShadow) * Math.PI) / 180)}
+                y2={70 - 48 * Math.cos((Number(observedShadow) * Math.PI) / 180)}
+                stroke="#22d3ee"
+                strokeWidth="2"
+                strokeDasharray="4 2"
+              />
+            )}
+            <circle cx="70" cy="70" r="3.5" fill="#e2e8f0" />
+          </svg>
+          <div className="space-y-1 text-[11px] text-slate-300">
+            <div className="font-semibold text-teal-300">La bàn đo hướng bóng trực quan</div>
+            <p className="text-slate-400">
+              Bấm trực tiếp lên vòng tròn theo hướng đổ của bóng vật thể để tự điền góc (0–360°).
+            </p>
+            <div className="flex flex-wrap gap-2 pt-1 text-[10px]">
+              <span className="text-amber-300">━ Mặt trời</span>
+              <span className="text-emerald-300">━ Bóng lý thuyết</span>
+              <span className="text-cyan-300">┅ Bóng quan sát</span>
+            </div>
+          </div>
         </div>
 
         {error && (

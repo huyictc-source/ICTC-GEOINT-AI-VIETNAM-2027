@@ -33,6 +33,10 @@ from app.services.database import (
     save_case_record,
 )
 from app.services.depth_service import detect_available_depth_engine
+from app.services.face_privacy_service import (
+    anonymize_image_faces_and_exif,
+    detect_available_face_engine,
+)
 from app.services.image_forensics import strip_image_metadata
 from app.services.ocr_service import detect_available_ocr_engine
 from app.services.solar_math import calculate_solar_position
@@ -90,6 +94,7 @@ async def health_check() -> dict:
         "vietnam_provinces_loaded": len(VIETNAM_PROVINCES),
         "ocr_engine_detected": detect_available_ocr_engine() or "unavailable",
         "depth_engine_detected": detect_available_depth_engine() or "unavailable",
+        "face_privacy_engine_detected": detect_available_face_engine() or "unavailable",
         "ollama_status": ollama_status,
         "ollama_models": ollama_models,
         "privacy_default": settings.default_privacy_mode,
@@ -169,6 +174,31 @@ async def strip_exif_endpoint(file: UploadFile = File(...)) -> Response:
         content=cleaned,
         media_type="image/jpeg",
         headers={"Content-Disposition": f'attachment; filename="clean_{file.filename or "image.jpg"}"'},
+    )
+
+
+@app.post(f"{settings.api_prefix}/tools/anonymize-image")
+async def anonymize_image_endpoint(file: UploadFile = File(...)) -> Response:
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail="Tệp tải lên rỗng.")
+    if len(raw) > settings.max_upload_mb * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Tệp vượt quá dung lượng cho phép.")
+    try:
+        img = Image.open(io.BytesIO(raw))
+        img.load()
+        cleaned, faces_blurred, engine_used = anonymize_image_faces_and_exif(img)
+    except UnidentifiedImageError as exc:
+        raise HTTPException(status_code=400, detail="Tệp không phải định dạng ảnh hợp lệ.") from exc
+    return Response(
+        content=cleaned,
+        media_type="image/jpeg",
+        headers={
+            "Content-Disposition": f'attachment; filename="anon_{file.filename or "image.jpg"}"',
+            "X-Faces-Blurred": str(faces_blurred),
+            "X-Privacy-Engine": engine_used,
+            "Access-Control-Expose-Headers": "X-Faces-Blurred, X-Privacy-Engine",
+        },
     )
 
 

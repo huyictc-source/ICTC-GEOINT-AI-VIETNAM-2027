@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 
 from app.agents.base import AgentContext, BaseGeointAgent
@@ -49,7 +50,7 @@ class A05OcrSceneTextAgent(BaseGeointAgent):
     )
 
     async def run(self, ctx: AgentContext) -> AgentOutput:
-        ocr_res = run_ocr_on_image(ctx.image)
+        ocr_res = await asyncio.to_thread(run_ocr_on_image, ctx.image)
         auto_lines = [item["text"] for item in ocr_res.get("texts", [])]
         ctx.ocr_lines = auto_lines
 

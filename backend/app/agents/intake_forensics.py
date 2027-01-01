@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 
 from app.agents.base import AgentContext, BaseGeointAgent
@@ -191,7 +192,7 @@ class A03ImageForensicsAgent(BaseGeointAgent):
     )
 
     async def run(self, ctx: AgentContext) -> AgentOutput:
-        ela = compute_ela_metrics(ctx.image)
+        ela = await asyncio.to_thread(compute_ela_metrics, ctx.image)
         ctx.ela = ela
         warnings: list[str] = []
         if ela["tampering_suspicion"] == "high":

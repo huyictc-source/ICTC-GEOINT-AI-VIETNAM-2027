@@ -132,3 +132,19 @@ export async function downloadStrippedExif(file: File): Promise<Blob> {
   }
   return await res.blob();
 }
+
+export async function downloadAnonymizedImage(
+  file: File
+): Promise<{ blob: Blob; facesBlurred: number }> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`${getApiBase()}/tools/anonymize-image`, {
+    method: "POST",
+    body: form,
+  });
+  if (!res.ok) {
+    throw new Error(`Không thể ẩn danh ảnh (mã ${res.status})`);
+  }
+  const facesBlurred = Number(res.headers.get("X-Faces-Blurred") || "0");
+  return { blob: await res.blob(), facesBlurred };
+}

@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import {
   analyzeImage,
+  downloadAnonymizedImage,
   downloadStrippedExif,
   fetchAgents,
   fetchCaseDetail,
@@ -149,6 +150,8 @@ export default function GeointWorkbench() {
 
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [privacyToast, setPrivacyToast] = useState<string | null>(null);
+  const [showOcrBoxes, setShowOcrBoxes] = useState(true);
   const [result, setResult] = useState<AnalysisSummary | null>(null);
   const [expandedAgent, setExpandedAgent] = useState<string | null>(null);
 
@@ -231,9 +234,89 @@ export default function GeointWorkbench() {
       a.download = `clean_${file.name.replace(/\.[^.]+$/, "")}.jpg`;
       a.click();
       URL.revokeObjectURL(url);
+      setPrivacyToast("Đã xóa sạch siêu dữ liệu EXIF/GPS.");
+      setTimeout(() => setPrivacyToast(null), 3500);
     } catch (err) {
       setAnalysisError(err instanceof Error ? err.message : "Lỗi xóa EXIF.");
     }
+  }
+
+  async function onAnonymizeDownload() {
+    if (!file) return;
+    try {
+      const { blob, facesBlurred } = await downloadAnonymizedImage(file);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `anon_${file.name.replace(/\.[^.]+$/, "")}.jpg`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setPrivacyToast(
+        `Đã xóa EXIF và tự động làm mờ ${facesBlurred} khuôn mặt (YuNet ONNX offline).`
+      );
+      setTimeout(() => setPrivacyToast(null), 4500);
+    } catch (err) {
+      setAnalysisError(err instanceof Error ? err.message : "Lỗi ẩn danh ảnh.");
+    }
+  }
+
+  function onDownloadGeoJson() {
+    if (!result) return;
+    const fc = {
+      type: "FeatureCollection",
+      properties: {
+        case_id: result.case_id,
+        verdict: result.verdict,
+        overall_confidence: result.overall_confidence,
+      },
+      features: result.candidates.map((c) => ({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [c.longitude, c.latitude] },
+        properties: {
+          rank: c.rank,
+          province_code: c.province_code,
+          province_name: c.province_name,
+          region: c.region,
+          score: c.score,
+          supporting_agents: c.supporting_agents,
+          summary: c.supporting_evidence[0] || "",
+        },
+      })),
+    };
+    const blob = new Blob([JSON.stringify(fc, null, 2)], { type: "application/geo+json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${result.case_id}_GEOINT.geojson`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function onDownloadKml() {
+    if (!result) return;
+    const placemarks = result.candidates
+      .map(
+        (c) => `    <Placemark>
+      <name>#${c.rank} ${c.province_name} (${(c.score * 100).toFixed(1)}%)</name>
+      <description>${c.region} | Agents: ${c.supporting_agents.join(", ")}</description>
+      <Point><coordinates>${c.longitude},${c.latitude},0</coordinates></Point>
+    </Placemark>`
+      )
+      .join("\n");
+    const kml = `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>ICTC GEOINT ${result.case_id}</name>
+${placemarks}
+  </Document>
+</kml>`;
+    const blob = new Blob([kml], { type: "application/vnd.google-earth.kml+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${result.case_id}_GEOINT.kml`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   async function onLoadSavedCase(caseId: string) {
@@ -420,7 +503,7 @@ export default function GeointWorkbench() {
                 <span>Backend chưa kết nối</span>
               </div>
             )}
-            <DesktopUpdateBar fallbackVersion={health?.version || "1.5.0"} />
+            <DesktopUpdateBar fallbackVersion={health?.version || "2.0.0"} />
           </div>
         </div>
       </header>
@@ -481,14 +564,30 @@ export default function GeointWorkbench() {
                     alt="Ảnh đầu vào"
                     className="max-h-40 w-full rounded-lg border border-slate-800 bg-slate-950 object-contain"
                   />
-                  <button
-                    type="button"
-                    onClick={onStripExifDownload}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/90 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 transition hover:border-teal-500/50 hover:text-teal-200"
-                  >
-                    <EyeOff className="h-3.5 w-3.5 text-teal-400" />
-                    Xóa sạch EXIF &amp; tải bản an toàn
-                  </button>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={onStripExifDownload}
+                      className="flex items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-900/90 px-2 py-1.5 text-[11px] font-medium text-slate-200 transition hover:border-teal-500/50 hover:text-teal-200"
+                    >
+                      <EyeOff className="h-3.5 w-3.5 text-teal-400" />
+                      Xóa EXIF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onAnonymizeDownload}
+                      className="flex items-center justify-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2 py-1.5 text-[11px] font-medium text-emerald-200 transition hover:bg-emerald-500/25"
+                      title="Xóa toàn bộ EXIF và tự động làm mờ khuôn mặt offline bằng YuNet ONNX"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
+                      Ẩn danh + Mờ mặt
+                    </button>
+                  </div>
+                  {privacyToast && (
+                    <div className="rounded-md border border-emerald-500/40 bg-emerald-950/50 px-2.5 py-1.5 text-[11px] text-emerald-200">
+                      {privacyToast}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -689,22 +788,44 @@ export default function GeointWorkbench() {
                             {(result.overall_confidence * 100).toFixed(1)}%
                           </div>
                         </div>
-                        <div className="flex gap-1.5">
+                        <div className="flex flex-wrap gap-1.5">
                           <button
                             type="button"
                             onClick={onDownloadJsonReport}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs font-medium text-slate-200 transition hover:border-teal-500/50 hover:text-teal-200"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-[11px] font-medium text-slate-200 transition hover:border-teal-500/50 hover:text-teal-200"
                           >
                             <FileJson className="h-3.5 w-3.5 text-teal-400" />
                             JSON
                           </button>
+                          {result.candidates.length > 0 && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={onDownloadGeoJson}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-[11px] font-medium text-slate-200 transition hover:border-teal-500/50 hover:text-teal-200"
+                                title="Xuất GeoJSON cho QGIS / GIS"
+                              >
+                                <MapPin className="h-3.5 w-3.5 text-amber-400" />
+                                GeoJSON
+                              </button>
+                              <button
+                                type="button"
+                                onClick={onDownloadKml}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-[11px] font-medium text-slate-200 transition hover:border-teal-500/50 hover:text-teal-200"
+                                title="Xuất KML cho Google Earth Pro"
+                              >
+                                <Globe className="h-3.5 w-3.5 text-emerald-400" />
+                                KML
+                              </button>
+                            </>
+                          )}
                           <button
                             type="button"
                             onClick={onDownloadMarkdownReport}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-teal-500/40 bg-teal-500/15 px-2.5 py-2 text-xs font-medium text-teal-200 transition hover:bg-teal-500/25"
+                            className="inline-flex items-center gap-1 rounded-lg border border-teal-500/40 bg-teal-500/15 px-2.5 py-1.5 text-[11px] font-medium text-teal-200 transition hover:bg-teal-500/25"
                           >
                             <Download className="h-3.5 w-3.5" />
-                            Báo cáo .MD
+                            .MD
                           </button>
                         </div>
                       </div>
@@ -891,10 +1012,35 @@ export default function GeointWorkbench() {
                             <h3 className="text-xs font-bold tracking-wider text-teal-300 uppercase">
                               A05 — Chữ nhận diện từ ảnh (OCR)
                             </h3>
-                            <span className="font-mono text-[10px] text-slate-400">
-                              engine: {String(derived.a05.ocr_engine || "unavailable")}
-                            </span>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setShowOcrBoxes((v) => !v)}
+                                className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-300 hover:border-teal-500/50"
+                              >
+                                {showOcrBoxes ? "Ẩn khung BBox" : "Hiện khung BBox"}
+                              </button>
+                              <span className="font-mono text-[10px] text-slate-400">
+                                {String(derived.a05.ocr_engine || "unavailable")}
+                              </span>
+                            </div>
                           </div>
+                          {showOcrBoxes &&
+                            previewUrl &&
+                            Array.isArray(derived.a05.auto_ocr_lines) &&
+                            derived.a05.auto_ocr_lines.length > 0 && (
+                              <div className="relative mb-2.5 overflow-hidden rounded-lg border border-slate-800 bg-slate-950">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={previewUrl}
+                                  alt="OCR preview"
+                                  className="max-h-44 w-full object-contain"
+                                />
+                                <div className="absolute right-2 bottom-2 rounded bg-slate-950/85 px-2 py-0.5 font-mono text-[10px] text-teal-300">
+                                  {derived.a05.auto_ocr_lines.length} vùng chữ OCR
+                                </div>
+                              </div>
+                            )}
                           {Array.isArray(derived.a05.auto_ocr_lines) &&
                           derived.a05.auto_ocr_lines.length > 0 ? (
                             <div className="flex max-h-48 flex-wrap gap-1.5 overflow-auto">

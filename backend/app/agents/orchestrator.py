@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import time
 import uuid
@@ -103,8 +104,44 @@ async def run_geoint_pipeline(
         gemini_api_key=(gemini_api_key.strip() if gemini_api_key and not privacy_mode else None),
     )
 
-    for agent in TWENTY_AGENTS:
-        await agent.execute(ctx)
+    # Staged parallel execution: run independent CPU/IO agents concurrently while preserving
+    # strict data dependencies and deterministic A01..A20 output order.
+    by_id = {agent.agent_id: agent for agent in TWENTY_AGENTS}
+
+    # Stage 1: Intake, EXIF, ELA, Colorimetry, OCR (all independent on raw image)
+    await asyncio.gather(
+        by_id["A01"].execute(ctx),
+        by_id["A02"].execute(ctx),
+        by_id["A03"].execute(ctx),
+        by_id["A04"].execute(ctx),
+        by_id["A05"].execute(ctx),
+    )
+
+    # Stage 2: Text/Clue Agents (depend on A05 combined_text)
+    await asyncio.gather(
+        by_id["A06"].execute(ctx),
+        by_id["A07"].execute(ctx),
+        by_id["A08"].execute(ctx),
+        by_id["A13"].execute(ctx),
+    )
+
+    # Stage 3: Environmental, 3D Depth, Solar, GIS & VLM (depend on Stage 1-2 clues)
+    await asyncio.gather(
+        by_id["A09"].execute(ctx),
+        by_id["A10"].execute(ctx),
+        by_id["A11"].execute(ctx),
+        by_id["A12"].execute(ctx),
+        by_id["A14"].execute(ctx),
+        by_id["A15"].execute(ctx),
+        by_id["A16"].execute(ctx),
+    )
+
+    # Stage 4: Sequential Verification, Fusion, Contradiction Audit & Reporting
+    for aid in ("A17", "A18", "A19", "A20"):
+        await by_id[aid].execute(ctx)
+
+    # Restore canonical A01..A20 order for deterministic UI & audit logs
+    ctx.agent_outputs.sort(key=lambda o: o.agent_id)
 
     total_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     candidates = [CandidateLocation(**c) for c in ctx.candidates]
